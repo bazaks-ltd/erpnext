@@ -1515,11 +1515,14 @@ class PurchaseInvoice(BuyingController):
 			)
 
 	def make_gle_for_rounding_adjustment(self, gl_entries):
-		# if rounding adjustment in small and conversion rate is also small then
-		# base_rounding_adjustment may become zero due to small precision
-		# eg: rounding_adjustment = 0.01 and exchange rate = 0.05 and precision of base_rounding_adjustment is 2
-		# 	then base_rounding_adjustment becomes zero and error is thrown in GL Entry
-		if not self.is_internal_transfer() and self.rounding_adjustment and self.base_rounding_adjustment:
+		# Use precision like Sales Invoice so GL totals match and trial balance does not fail.
+		# base_rounding_adjustment may become zero due to small precision (e.g. rounding_adjustment
+		# = 0.01 and exchange rate = 0.05 with base_rounding_adjustment precision 2).
+		if (
+			not self.is_internal_transfer()
+			and flt(self.rounding_adjustment, self.precision("rounding_adjustment"))
+			and self.base_rounding_adjustment
+		):
 			round_off_account, round_off_cost_center = get_round_off_account_and_cost_center(
 				self.company, "Purchase Invoice", self.name, self.use_company_roundoff_cost_center
 			)
@@ -1529,8 +1532,12 @@ class PurchaseInvoice(BuyingController):
 					{
 						"account": round_off_account,
 						"against": self.supplier,
-						"debit_in_account_currency": self.rounding_adjustment,
-						"debit": self.base_rounding_adjustment,
+						"debit_in_account_currency": flt(
+							self.rounding_adjustment, self.precision("rounding_adjustment")
+						),
+						"debit": flt(
+							self.base_rounding_adjustment, self.precision("base_rounding_adjustment")
+						),
 						"cost_center": round_off_cost_center
 						if self.use_company_roundoff_cost_center
 						else (self.cost_center or round_off_cost_center),
